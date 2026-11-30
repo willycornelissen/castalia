@@ -212,4 +212,59 @@ describe('PostEditor', () => {
     });
     expect(container).toBeTruthy();
   });
+
+  it('allows adding an epigraph with optional author, shows it in preview, and supports inserting markdown quotes', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+
+    const { container } = render(
+      <MemoryRouter>
+        <PostEditor onSave={onSave} isSaving={false} />
+      </MemoryRouter>
+    );
+
+    fireEvent.change(screen.getByPlaceholderText(/título do artigo/i), {
+      target: { value: 'Sobre a Leitura' },
+    });
+
+    const epigraphInput = screen.getByLabelText(/epígrafe/i);
+    const authorInput = screen.getByLabelText(/autor ou referência da frase/i);
+
+    fireEvent.change(epigraphInput, {
+      target: { value: 'Ler é conversar com os grandes espíritos do passado.' },
+    });
+    fireEvent.change(authorInput, {
+      target: { value: 'René Descartes' },
+    });
+
+    const previewEpigraph = container.querySelector('.newspaper-epigraph');
+    expect(previewEpigraph).not.toBeNull();
+    expect(previewEpigraph).toHaveTextContent(
+      'Ler é conversar com os grandes espíritos do passado.'
+    );
+    expect(previewEpigraph).toHaveTextContent('— René Descartes');
+
+    // Insert Markdown blockquote via toolbar button
+    fireEvent.click(screen.getByRole('button', { name: /inserir citação/i }));
+    const textarea = screen.getByPlaceholderText(/comece a escrever/i) as HTMLTextAreaElement;
+    expect(textarea.value).toContain('> Frase em destaque');
+
+    // Selecting existing lines after a single newline separates blockquote cleanly
+    fireEvent.change(textarea, {
+      target: { value: '> Citação anterior\nNovo parágrafo' },
+    });
+    textarea.setSelectionRange('> Citação anterior\n'.length, textarea.value.length);
+    fireEvent.click(screen.getByRole('button', { name: /inserir citação/i }));
+    expect(textarea.value).toBe('> Citação anterior\n\n> Novo parágrafo\n');
+
+    fireEvent.click(screen.getByRole('button', { name: /salvar rascunho/i }));
+
+    await waitFor(() => {
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({
+          epigraph: 'Ler é conversar com os grandes espíritos do passado.',
+          epigraph_author: 'René Descartes',
+        })
+      );
+    });
+  });
 });

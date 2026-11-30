@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import type { Post } from '@/types/post';
 import { formatDate } from '@/utils/formatDate';
 import { MediaImage } from '@/components/common/MediaImage';
+import { ArticleEpigraph } from './ArticleEpigraph';
 import { PostContent } from './PostContent';
 import { TagBadge } from './TagBadge';
 
@@ -46,6 +47,7 @@ export function ArticleCard({ post, variant = 'horizontal' }: ArticleCardProps) 
             </p>
           )}
         </Link>
+        <ArticleEpigraph epigraph={post.epigraph} author={post.epigraph_author} />
         {post.content_markdown && (
           <div className="mt-5">
             <PostContent markdown={post.content_markdown} />

@@ -1,6 +1,6 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Settings, Eye, ImagePlus, Tag } from 'lucide-react';
+import { ArrowLeft, Settings, Eye, ImagePlus, Quote, Tag } from 'lucide-react';
 import type { CreatePostDTO, Post, PostStatus, PostTemplate } from '@/types/post';
 import { slugify } from '@/utils/slugify';
 import { calculateReadingTime } from '@/utils/readingTime';
@@ -15,10 +15,69 @@ import {
 } from '@/utils/tags';
 import { useNavigation } from '@/context/NavigationContext';
 import { MediaImage } from '@/components/common/MediaImage';
+import { ArticleEpigraph } from '@/components/reader/ArticleEpigraph';
 import { PostContent } from '@/components/reader/PostContent';
 import { ImageUploader } from './ImageUploader';
 import { PostSettingsSidebar } from './PostSettingsSidebar';
 import { compressAndUploadMedia } from '@/services/storage.service';
+
+const QUOTE_PLACEHOLDER = 'Frase em destaque';
+
+function computeLeadingBreak(before: string): string {
+  if (!before) return '';
+  if (before.endsWith('\n\n')) return '';
+  if (before.endsWith('\n')) return '\n';
+  return '\n\n';
+}
+
+function computeTrailingBreak(after: string): string {
+  if (!after) return '\n';
+  if (after.startsWith('\n\n')) return '';
+  if (after.startsWith('\n')) return '\n';
+  return '\n\n';
+}
+
+function insertBlockAtSelection(
+  prev: string,
+  block: string,
+  start: number | null,
+  end: number | null
+): { nextValue: string; blockStart: number; blockEnd: number } {
+  if (start !== null && end !== null && start <= prev.length && end <= prev.length) {
+    const before = prev.slice(0, start);
+    const after = prev.slice(end);
+    const leadingBreak = computeLeadingBreak(before);
+    const trailingBreak = computeTrailingBreak(after);
+    const blockStart = before.length + leadingBreak.length;
+    const blockEnd = blockStart + block.length;
+    return {
+      nextValue: `${before}${leadingBreak}${block}${trailingBreak}${after}`,
+      blockStart,
+      blockEnd,
+    };
+  }
+  const leadingBreak = prev ? computeLeadingBreak(prev) : '';
+  const blockStart = prev.length + leadingBreak.length;
+  return {
+    nextValue: `${prev}${leadingBreak}${block}\n`,
+    blockStart,
+    blockEnd: blockStart + block.length,
+  };
+}
+
+function formatMarkdownQuoteBlock(selectedText: string): { block: string; isPlaceholder: boolean } {
+  const trimmed = selectedText.trim();
+  if (!trimmed) {
+    return { block: `> ${QUOTE_PLACEHOLDER}`, isPlaceholder: true };
+  }
+  return {
+    block: trimmed
+      .split('\n')
+      .map((line) => (line.trimStart().startsWith('>') ? line : `> ${line}`))
+      .join('\n'),
+    isPlaceholder: false,
+  };
+}
 
 interface PostEditorProps {
   initialPost?: Post | null;
@@ -43,6 +102,8 @@ export function PostEditor({
     initialPost?.content_markdown ?? (isResenha ? RESENHA_MARKDOWN_TEMPLATE : '')
   );
   const [excerpt, setExcerpt] = useState(initialPost?.excerpt ?? '');
+  const [epigraph, setEpigraph] = useState(initialPost?.epigraph ?? '');
+  const [epigraphAuthor, setEpigraphAuthor] = useState(initialPost?.epigraph_author ?? '');
   const [featureImage, setFeatureImage] = useState(initialPost?.feature_image ?? '');
   const [tagsInput, setTagsInput] = useState(
     initialPost?.tags.join(', ') ?? (isResenha ? RESENHA_DEFAULT_TAGS.join(', ') : '')
@@ -56,6 +117,7 @@ export function PostEditor({
 
   const inlineInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const pendingSelectionRef = useRef<{ start: number; end: number } | null>(null);
   const { items: navigationItems } = useNavigation();
 
   const readingTime = calculateReadingTime(contentMarkdown);
@@ -80,12 +142,15 @@ export function PostEditor({
 
   const buildPayload = (targetStatus: PostStatus): CreatePostDTO => {
     const parsedTags = parseTagsInput(tagsInput);
+    const trimmedEpigraph = epigraph.trim();
 
     return {
       title: title.trim() || 'Sem título',
       slug: slug || slugify(title) || `rascunho-${Date.now()}`,
       content_markdown: contentMarkdown,
       excerpt: excerpt.trim(),
+      epigraph: trimmedEpigraph,
+      epigraph_author: trimmedEpigraph ? epigraphAuthor.trim() : '',
       feature_image: featureImage,
       status: targetStatus,
       template,
@@ -119,6 +184,15 @@ export function PostEditor({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  useLayoutEffect(() => {
+    const pending = pendingSelectionRef.current;
+    const textarea = textareaRef.current;
+    if (!pending || !textarea) return;
+    pendingSelectionRef.current = null;
+    textarea.focus();
+    textarea.setSelectionRange(pending.start, pending.end);
+  }, [contentMarkdown]);
+
   const handleInlineImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -135,14 +209,9 @@ export function PostEditor({
       const end = textarea?.selectionEnd ?? null;
 
       setContentMarkdown((prev) => {
-        if (start !== null && end !== null && start <= prev.length && end <= prev.length) {
-          const before = prev.slice(0, start);
-          const after = prev.slice(end);
-          const leadingBreak = before && !before.endsWith('\n') ? '\n\n' : '';
-          const trailingBreak = after && !after.startsWith('\n') ? '\n\n' : '\n';
-          return `${before}${leadingBreak}${imageMarkdown}${trailingBreak}${after}`;
-        }
-        return prev ? `${prev}\n\n${imageMarkdown}\n` : `${imageMarkdown}\n`;
+        const result = insertBlockAtSelection(prev, imageMarkdown, start, end);
+        pendingSelectionRef.current = { start: result.blockEnd, end: result.blockEnd };
+        return result.nextValue;
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro no upload da imagem.');
@@ -151,6 +220,23 @@ export function PostEditor({
       setInlineProgress(0);
       e.target.value = '';
     }
+  };
+
+  const handleInsertQuote = () => {
+    const textarea = textareaRef.current;
+    const start = textarea?.selectionStart ?? null;
+    const end = textarea?.selectionEnd ?? null;
+
+    setContentMarkdown((prev) => {
+      const selected =
+        start !== null && end !== null && start < end ? prev.slice(start, end) : '';
+      const { block, isPlaceholder } = formatMarkdownQuoteBlock(selected);
+      const result = insertBlockAtSelection(prev, block, start, end);
+      pendingSelectionRef.current = isPlaceholder
+        ? { start: result.blockStart + 2, end: result.blockEnd }
+        : { start: result.blockEnd, end: result.blockEnd };
+      return result.nextValue;
+    });
   };
 
   return (
@@ -178,6 +264,15 @@ export function PostEditor({
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={handleInsertQuote}
+            className="inline-flex items-center gap-1.5 text-xs sm:text-sm px-3 py-1.5 border border-gray-300 rounded hover:bg-gray-50 text-gray-700"
+          >
+            <Quote className="w-4 h-4" />
+            Inserir Citação
+          </button>
+
           <button
             type="button"
             onClick={() => inlineInputRef.current?.click()}
@@ -329,6 +424,37 @@ export function PostEditor({
             </button>
           </div>
 
+          <div className="mb-5 pb-4 border-b border-gray-100 space-y-2">
+            <label
+              htmlFor="post-epigraph-input"
+              className="block text-xs font-semibold uppercase tracking-wider text-gray-500"
+            >
+              Epígrafe / Frase em destaque (opcional)
+            </label>
+            <textarea
+              id="post-epigraph-input"
+              rows={2}
+              value={epigraph}
+              onChange={(e) => setEpigraph(e.target.value)}
+              placeholder="Frase destacada ou epígrafe exibida antes do texto..."
+              className="w-full px-3 py-2 font-serif italic text-sm text-gray-800 placeholder-gray-300 border border-gray-200 rounded focus:outline-none focus:border-gray-400 resize-y"
+            />
+            <input
+              id="post-epigraph-author-input"
+              type="text"
+              aria-label="Autor ou referência da frase (opcional)"
+              value={epigraphAuthor}
+              onChange={(e) => setEpigraphAuthor(e.target.value)}
+              placeholder="Autor ou referência da frase (opcional)..."
+              className="w-full px-3 py-1.5 text-xs text-gray-700 placeholder-gray-300 border border-gray-200 rounded focus:outline-none focus:border-gray-400"
+            />
+            {epigraphAuthor.trim() && !epigraph.trim() && (
+              <p className="text-[11px] text-amber-700">
+                Preencha a epígrafe acima para que o autor seja exibido e salvo no artigo.
+              </p>
+            )}
+          </div>
+
           <textarea
             ref={textareaRef}
             value={contentMarkdown}
@@ -361,6 +487,7 @@ export function PostEditor({
                   className="w-full h-64 object-cover mb-6 border border-ink/15"
                 />
               )}
+              <ArticleEpigraph epigraph={epigraph} author={epigraphAuthor} />
               <PostContent markdown={contentMarkdown || '*Nenhum conteúdo ainda.*'} />
             </div>
           </div>

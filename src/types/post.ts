@@ -6,6 +6,8 @@ export interface Post {
   title: string;
   content_markdown: string;
   excerpt: string;
+  epigraph?: string;
+  epigraph_author?: string;
   feature_image: string;
   status: PostStatus;
   template?: PostTemplate;
@@ -21,6 +23,8 @@ export interface CreatePostDTO {
   slug: string;
   content_markdown: string;
   excerpt?: string;
+  epigraph?: string;
+  epigraph_author?: string;
   feature_image?: string;
   status: PostStatus;
   template?: PostTemplate;
@@ -32,6 +36,8 @@ export interface UpdatePostDTO {
   slug?: string;
   content_markdown?: string;
   excerpt?: string;
+  epigraph?: string;
+  epigraph_author?: string;
   feature_image?: string;
   status?: PostStatus;
   template?: PostTemplate;

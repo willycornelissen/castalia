@@ -20,6 +20,8 @@ service cloud.firestore {
                     && request.resource.data.content_markdown is string
                     && request.resource.data.excerpt is string
                     && request.resource.data.tags is list
+                    && (!('epigraph' in request.resource.data) || request.resource.data.epigraph is string)
+                    && (!('epigraph_author' in request.resource.data) || request.resource.data.epigraph_author is string)
                     && (!('template' in request.resource.data) || request.resource.data.template in ['article', 'resenha']);
 
       allow update: if isAdmin()
@@ -30,6 +32,8 @@ service cloud.firestore {
                     && request.resource.data.content_markdown is string
                     && request.resource.data.excerpt is string
                     && request.resource.data.tags is list
+                    && (!('epigraph' in request.resource.data) || request.resource.data.epigraph is string)
+                    && (!('epigraph_author' in request.resource.data) || request.resource.data.epigraph_author is string)
                     && (!('template' in request.resource.data) || request.resource.data.template in ['article', 'resenha'])
                     && (resource.data.status != 'published' || request.resource.data.slug == resource.data.slug);
 

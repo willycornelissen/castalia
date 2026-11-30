@@ -8,6 +8,7 @@ import { formatDate } from '@/utils/formatDate';
 import type { Post } from '@/types/post';
 import { Masthead } from '@/components/reader/Masthead';
 import { MediaImage } from '@/components/common/MediaImage';
+import { ArticleEpigraph } from '@/components/reader/ArticleEpigraph';
 import { PostContent } from '@/components/reader/PostContent';
 import { TagBadge } from '@/components/reader/TagBadge';
 import { Footer } from '@/components/reader/Footer';
@@ -132,6 +133,8 @@ export function PostPage() {
             </header>
 
             {!isResenha && coverFigure}
+
+            <ArticleEpigraph epigraph={post.epigraph} author={post.epigraph_author} />
 
             <PostContent markdown={post.content_markdown} />
 

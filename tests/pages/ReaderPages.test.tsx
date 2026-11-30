@@ -102,6 +102,31 @@ describe('Reader Pages', () => {
       expect(screen.getByText('Conteúdo detalhado do artigo.')).toBeInTheDocument();
     });
 
+    // Epigraph and author appear before article body when present
+    vi.mocked(postsService.getPostBySlug).mockResolvedValue({
+      ...publishedPost,
+      epigraph: 'Pensar é o diálogo da alma consigo mesma.',
+      epigraph_author: 'Platão',
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/post/artigo-com-epigrafe']}>
+        <Routes>
+          <Route path="/post/:slug" element={<PostPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      const epigraph = screen.getByText('Pensar é o diálogo da alma consigo mesma.');
+      const body = screen.getAllByText('Conteúdo detalhado do artigo.').at(-1)!;
+      expect(epigraph).toBeInTheDocument();
+      expect(screen.getByText(/Platão/)).toBeInTheDocument();
+      expect(
+        epigraph.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    });
+
     // Draft hidden from anonymous user
     vi.mocked(postsService.getPostBySlug).mockResolvedValue({
       ...publishedPost,

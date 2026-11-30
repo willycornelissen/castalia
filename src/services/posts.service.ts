@@ -49,6 +49,8 @@ function mapDocToPost(docSnap: QueryDocumentSnapshot<DocumentData>): Post {
     title: data.title ?? '',
     content_markdown: data.content_markdown ?? '',
     excerpt: data.excerpt ?? '',
+    epigraph: typeof data.epigraph === 'string' ? data.epigraph : '',
+    epigraph_author: typeof data.epigraph_author === 'string' ? data.epigraph_author : '',
     feature_image: data.feature_image ?? '',
     status: data.status ?? 'draft',
     template: parsePostTemplate(data.template),
@@ -180,6 +182,8 @@ export async function createPost(dto: CreatePostDTO): Promise<Post> {
     slug: cleanSlug,
     content_markdown: dto.content_markdown,
     excerpt: (dto.excerpt ?? '').trim(),
+    epigraph: (dto.epigraph ?? '').trim(),
+    epigraph_author: (dto.epigraph_author ?? '').trim(),
     feature_image: dto.feature_image ?? '',
     status: dto.status,
     template: parsePostTemplate(dto.template),
@@ -252,6 +256,11 @@ export async function updatePost(slug: string, dto: UpdatePostDTO): Promise<Post
       slug: requestedSlug,
       content_markdown: nextMarkdown,
       excerpt: dto.excerpt !== undefined ? dto.excerpt.trim() : existing.excerpt,
+      epigraph: dto.epigraph !== undefined ? dto.epigraph.trim() : (existing.epigraph ?? ''),
+      epigraph_author:
+        dto.epigraph_author !== undefined
+          ? dto.epigraph_author.trim()
+          : (existing.epigraph_author ?? ''),
       feature_image: dto.feature_image ?? existing.feature_image,
       status: nextStatus,
       template: parsePostTemplate(dto.template ?? existing.template),
@@ -285,6 +294,8 @@ export async function updatePost(slug: string, dto: UpdatePostDTO): Promise<Post
     updates.reading_time = calculateReadingTime(dto.content_markdown);
   }
   if (dto.excerpt !== undefined) updates.excerpt = dto.excerpt.trim();
+  if (dto.epigraph !== undefined) updates.epigraph = dto.epigraph.trim();
+  if (dto.epigraph_author !== undefined) updates.epigraph_author = dto.epigraph_author.trim();
   if (dto.feature_image !== undefined) updates.feature_image = dto.feature_image;
   if (dto.status !== undefined) updates.status = dto.status;
   if (dto.template !== undefined) updates.template = parsePostTemplate(dto.template);

@@ -257,4 +257,104 @@ describe('posts.service', () => {
     const all = await getAllPostsAdmin();
     expect(all).toHaveLength(2);
   });
+
+  it('creates, reads, and updates posts with epigraph and epigraph_author', async () => {
+    vi.mocked(getDoc).mockResolvedValue({ exists: () => false } as never);
+    vi.mocked(setDoc).mockResolvedValue(undefined);
+
+    const created = await createPost({
+      title: 'Artigo com Epígrafe',
+      slug: '',
+      content_markdown: 'Corpo do texto.',
+      epigraph: '  Só sei que nada sei.  ',
+      epigraph_author: '  Sócrates  ',
+      status: 'draft',
+    });
+
+    expect(setDoc).toHaveBeenCalledWith(
+      'doc-ref-artigo-com-epigrafe',
+      expect.objectContaining({
+        epigraph: 'Só sei que nada sei.',
+        epigraph_author: 'Sócrates',
+      })
+    );
+    expect(created.epigraph).toBe('Só sei que nada sei.');
+    expect(created.epigraph_author).toBe('Sócrates');
+
+    vi.mocked(getDoc).mockResolvedValue(
+      makeDocSnap('artigo-com-epigrafe', {
+        epigraph: 'Só sei que nada sei.',
+        epigraph_author: 'Sócrates',
+      }) as never
+    );
+    const loaded = await getPostBySlug('artigo-com-epigrafe');
+    expect(loaded?.epigraph).toBe('Só sei que nada sei.');
+    expect(loaded?.epigraph_author).toBe('Sócrates');
+
+    vi.mocked(getDoc)
+      .mockResolvedValueOnce(
+        makeDocSnap('artigo-com-epigrafe', {
+          status: 'draft',
+          epigraph: 'Só sei que nada sei.',
+          epigraph_author: 'Sócrates',
+        }) as never
+      )
+      .mockResolvedValueOnce(
+        makeDocSnap('artigo-com-epigrafe', {
+          status: 'draft',
+          epigraph: 'Conhece-te a ti mesmo.',
+          epigraph_author: 'Oráculo de Delfos',
+        }) as never
+      );
+    vi.mocked(updateDoc).mockResolvedValue(undefined);
+
+    const updated = await updatePost('artigo-com-epigrafe', {
+      epigraph: '  Conhece-te a ti mesmo. ',
+      epigraph_author: ' Oráculo de Delfos ',
+    });
+
+    expect(updateDoc).toHaveBeenCalledWith(
+      'doc-ref-artigo-com-epigrafe',
+      expect.objectContaining({
+        epigraph: 'Conhece-te a ti mesmo.',
+        epigraph_author: 'Oráculo de Delfos',
+      })
+    );
+    expect(updated.epigraph).toBe('Conhece-te a ti mesmo.');
+    expect(updated.epigraph_author).toBe('Oráculo de Delfos');
+  });
+
+  it('preserves and updates epigraph fields during draft slug migration', async () => {
+    const mockBatch = {
+      set: vi.fn(),
+      delete: vi.fn(),
+      commit: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.mocked(writeBatch).mockReturnValue(mockBatch as never);
+    vi.mocked(getDoc)
+      .mockResolvedValueOnce(
+        makeDocSnap('rascunho-epigrafe-antigo', {
+          status: 'draft',
+          published_at: null,
+          epigraph: 'Epígrafe original.',
+          epigraph_author: 'Autor Original',
+        }) as never
+      )
+      .mockResolvedValueOnce({ exists: () => false } as never);
+
+    const migrated = await updatePost('rascunho-epigrafe-antigo', {
+      slug: 'rascunho-epigrafe-novo',
+    });
+
+    expect(mockBatch.set).toHaveBeenCalledWith(
+      'doc-ref-rascunho-epigrafe-novo',
+      expect.objectContaining({
+        slug: 'rascunho-epigrafe-novo',
+        epigraph: 'Epígrafe original.',
+        epigraph_author: 'Autor Original',
+      })
+    );
+    expect(migrated.epigraph).toBe('Epígrafe original.');
+    expect(migrated.epigraph_author).toBe('Autor Original');
+  });
 });

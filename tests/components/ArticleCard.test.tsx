@@ -74,4 +74,57 @@ describe('ArticleCard', () => {
       expect(screen.getByRole('link', { name: tag })).toHaveAttribute('href', `/tag/${tag}`);
     }
   });
+
+  it('renders epigraph and author only on big lead card before body content', () => {
+    const postWithEpigraph: Post = {
+      ...mockPost,
+      epigraph: 'O essencial é invisível aos olhos.',
+      epigraph_author: 'Antoine de Saint-Exupéry',
+    };
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <ArticleCard post={postWithEpigraph} variant="big" />
+      </MemoryRouter>
+    );
+
+    const epigraphEl = screen.getByText('O essencial é invisível aos olhos.');
+    const bodyEl = screen.getByText(postWithEpigraph.content_markdown);
+    expect(epigraphEl).toBeInTheDocument();
+    expect(screen.getByText(/Antoine de Saint-Exupéry/)).toBeInTheDocument();
+    expect(
+      epigraphEl.compareDocumentPosition(bodyEl) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+
+    rerender(
+      <MemoryRouter>
+        <ArticleCard post={postWithEpigraph} variant="horizontal" />
+      </MemoryRouter>
+    );
+    expect(screen.queryByText('O essencial é invisível aos olhos.')).not.toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <ArticleCard post={postWithEpigraph} variant="small" />
+      </MemoryRouter>
+    );
+    expect(screen.queryByText('O essencial é invisível aos olhos.')).not.toBeInTheDocument();
+  });
+
+  it('does not render epigraph block when epigraph is whitespace-only even if author is set', () => {
+    const orphanAuthorPost: Post = {
+      ...mockPost,
+      epigraph: '   ',
+      epigraph_author: 'Autor Órfão',
+    };
+
+    const { container } = render(
+      <MemoryRouter>
+        <ArticleCard post={orphanAuthorPost} variant="big" />
+      </MemoryRouter>
+    );
+
+    expect(container.querySelector('.newspaper-epigraph')).toBeNull();
+    expect(screen.queryByText(/Autor Órfão/)).not.toBeInTheDocument();
+  });
 });
