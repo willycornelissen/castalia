@@ -3,6 +3,7 @@ import remarkGfm from 'remark-gfm';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import { MediaImage } from '@/components/common/MediaImage';
 import { FIRESTORE_MEDIA_PREFIX } from '@/services/storage.service';
+import { parseBlockquoteChildren } from '@/utils/blockquote';
 
 interface PostContentProps {
   markdown: string;
@@ -34,6 +35,20 @@ export function PostContent({ markdown }: PostContentProps) {
         rehypePlugins={[[rehypeSanitize, sanitizeSchema]]}
         urlTransform={safeMarkdownUrlTransform}
         components={{
+          blockquote: ({ children }) => {
+            const { isPullquote, content, author } = parseBlockquoteChildren(children);
+            if (isPullquote) {
+              return (
+                <figure className="newspaper-pullquote">
+                  <blockquote className="newspaper-pullquote-quote">{content}</blockquote>
+                  {author && (
+                    <figcaption className="newspaper-pullquote-author">— {author}</figcaption>
+                  )}
+                </figure>
+              );
+            }
+            return <blockquote>{children}</blockquote>;
+          },
           img: ({ src, alt }) => (
             <MediaImage
               src={src ?? ''}

@@ -75,14 +75,14 @@ describe('ArticleCard', () => {
     }
   });
 
-  it('renders epigraph and author only on big lead card before body content', () => {
+  it('renders epigraph and author across big, horizontal, and small cards before or under summary', () => {
     const postWithEpigraph: Post = {
       ...mockPost,
       epigraph: 'O essencial é invisível aos olhos.',
       epigraph_author: 'Antoine de Saint-Exupéry',
     };
 
-    const { rerender } = render(
+    const { container, rerender } = render(
       <MemoryRouter>
         <ArticleCard post={postWithEpigraph} variant="big" />
       </MemoryRouter>
@@ -101,14 +101,18 @@ describe('ArticleCard', () => {
         <ArticleCard post={postWithEpigraph} variant="horizontal" />
       </MemoryRouter>
     );
-    expect(screen.queryByText('O essencial é invisível aos olhos.')).not.toBeInTheDocument();
+    expect(container.querySelector('.newspaper-epigraph-compact')).not.toBeNull();
+    expect(screen.getByText('O essencial é invisível aos olhos.')).toBeInTheDocument();
+    expect(screen.getByText(/Antoine de Saint-Exupéry/)).toBeInTheDocument();
 
     rerender(
       <MemoryRouter>
         <ArticleCard post={postWithEpigraph} variant="small" />
       </MemoryRouter>
     );
-    expect(screen.queryByText('O essencial é invisível aos olhos.')).not.toBeInTheDocument();
+    expect(container.querySelector('.newspaper-epigraph-compact')).not.toBeNull();
+    expect(screen.getByText('O essencial é invisível aos olhos.')).toBeInTheDocument();
+    expect(screen.getByText(/Antoine de Saint-Exupéry/)).toBeInTheDocument();
   });
 
   it('does not render epigraph block when epigraph is whitespace-only even if author is set', () => {
@@ -118,7 +122,7 @@ describe('ArticleCard', () => {
       epigraph_author: 'Autor Órfão',
     };
 
-    const { container } = render(
+    const { container, rerender } = render(
       <MemoryRouter>
         <ArticleCard post={orphanAuthorPost} variant="big" />
       </MemoryRouter>
@@ -126,5 +130,38 @@ describe('ArticleCard', () => {
 
     expect(container.querySelector('.newspaper-epigraph')).toBeNull();
     expect(screen.queryByText(/Autor Órfão/)).not.toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <ArticleCard post={orphanAuthorPost} variant="horizontal" />
+      </MemoryRouter>
+    );
+    expect(container.querySelector('.newspaper-epigraph-compact')).toBeNull();
+
+    rerender(
+      <MemoryRouter>
+        <ArticleCard post={orphanAuthorPost} variant="small" />
+      </MemoryRouter>
+    );
+    expect(container.querySelector('.newspaper-epigraph-compact')).toBeNull();
+  });
+
+  it('renders epigraph without figcaption when epigraph_author is omitted', () => {
+    const epigraphOnlyPost: Post = {
+      ...mockPost,
+      epigraph: 'Apenas uma frase inicial.',
+      epigraph_author: '',
+    };
+
+    const { container } = render(
+      <MemoryRouter>
+        <ArticleCard post={epigraphOnlyPost} variant="horizontal" />
+      </MemoryRouter>
+    );
+
+    expect(container.querySelector('.newspaper-epigraph-compact')).toHaveTextContent(
+      'Apenas uma frase inicial.'
+    );
+    expect(container.querySelector('figcaption')).toBeNull();
   });
 });

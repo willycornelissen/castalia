@@ -46,4 +46,56 @@ describe('PostContent', () => {
       expect(img).toHaveAttribute('src', 'data:image/webp;base64,QUJDREVGRw==');
     });
   });
+
+  it('renders highlighted mid-text pull-quotes ([!DESTAQUE]) with inline formatting and optional author', () => {
+    const md = [
+      'Parágrafo introdutório.',
+      '',
+      '> [!DESTAQUE]',
+      '> A **verdade** aparece melhor quando é *dita com clareza*.',
+      '>',
+      '> — Machado de Assis',
+      '',
+      'Parágrafo seguinte.',
+    ].join('\n');
+
+    const { container } = render(<PostContent markdown={md} />);
+
+    const pullquote = container.querySelector('.newspaper-pullquote');
+    expect(pullquote).not.toBeNull();
+    expect(pullquote).toHaveTextContent('A verdade aparece melhor quando é dita com clareza.');
+    expect(pullquote).toHaveTextContent('— Machado de Assis');
+    expect(pullquote?.textContent).not.toContain('[!DESTAQUE]');
+    expect(container.querySelector('.newspaper-pullquote strong')).toHaveTextContent('verdade');
+  });
+
+  it('handles inline [!DESTAQUE], -- author, image inside pullquote, stray <br>, and empty marker fallback', () => {
+    const md = [
+      '> [!DESTAQUE] Frase em uma linha',
+      '',
+      '> [!DESTAQUE]  \n> Frase após quebra\n>\n> -- Clarice Lispector',
+      '',
+      '> [!DESTAQUE]\n> ![Legenda](https://cdn.test/quote-img.webp)',
+      '',
+      '> [!DESTAQUE]',
+    ].join('\n');
+
+    const { container } = render(<PostContent markdown={md} />);
+    const pullquotes = container.querySelectorAll('.newspaper-pullquote');
+    expect(pullquotes).toHaveLength(3);
+    expect(pullquotes[0]).toHaveTextContent('Frase em uma linha');
+    expect(pullquotes[0].querySelector('figcaption')).toBeNull();
+
+    expect(pullquotes[1]).toHaveTextContent('Frase após quebra');
+    expect(pullquotes[1].querySelector('br')).toBeNull();
+    expect(pullquotes[1]).toHaveTextContent('— Clarice Lispector');
+
+    expect(pullquotes[2].querySelector('img')).toHaveAttribute(
+      'src',
+      'https://cdn.test/quote-img.webp'
+    );
+    expect(container.querySelector('blockquote:not(.newspaper-pullquote-quote)')).toHaveTextContent(
+      '[!DESTAQUE]'
+    );
+  });
 });

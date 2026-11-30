@@ -76,6 +76,7 @@ export function ArticleCard({ post, variant = 'horizontal' }: ArticleCardProps) 
             <p className="mt-1 text-sm text-muted line-clamp-2">{post.excerpt}</p>
           )}
         </Link>
+        <ArticleEpigraph epigraph={post.epigraph} author={post.epigraph_author} compact />
       </article>
     );
   }
@@ -111,6 +112,7 @@ export function ArticleCard({ post, variant = 'horizontal' }: ArticleCardProps) 
             </p>
           )}
         </Link>
+        <ArticleEpigraph epigraph={post.epigraph} author={post.epigraph_author} compact />
       </div>
     </article>
   );

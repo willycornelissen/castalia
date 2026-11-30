@@ -21,8 +21,6 @@ import { ImageUploader } from './ImageUploader';
 import { PostSettingsSidebar } from './PostSettingsSidebar';
 import { compressAndUploadMedia } from '@/services/storage.service';
 
-const QUOTE_PLACEHOLDER = 'Frase em destaque';
-
 function computeLeadingBreak(before: string): string {
   if (!before) return '';
   if (before.endsWith('\n\n')) return '';
@@ -65,18 +63,29 @@ function insertBlockAtSelection(
   };
 }
 
-function formatMarkdownQuoteBlock(selectedText: string): { block: string; isPlaceholder: boolean } {
-  const trimmed = selectedText.trim();
-  if (!trimmed) {
-    return { block: `> ${QUOTE_PLACEHOLDER}`, isPlaceholder: true };
+function formatMarkdownQuoteBlock(
+  quoteText: string,
+  authorText: string,
+  highlighted: boolean
+): string {
+  const quoteLines = quoteText
+    .trim()
+    .split('\n')
+    .map((line) => {
+      const stripped = line.trim().replace(/^(?:>\s*)+/, '').trim();
+      return stripped ? `> ${stripped}` : '>';
+    });
+
+  if (highlighted) {
+    quoteLines.unshift('> [!DESTAQUE]');
   }
-  return {
-    block: trimmed
-      .split('\n')
-      .map((line) => (line.trimStart().startsWith('>') ? line : `> ${line}`))
-      .join('\n'),
-    isPlaceholder: false,
-  };
+
+  const trimmedAuthor = authorText.trim().replace(/^(?:—|–|--)\s*/, '').trim();
+  if (trimmedAuthor) {
+    quoteLines.push('>', `> — ${trimmedAuthor}`);
+  }
+
+  return quoteLines.join('\n');
 }
 
 interface PostEditorProps {
@@ -113,10 +122,19 @@ export function PostEditor({
   const [showPreview, setShowPreview] = useState(true);
   const [inlineUploading, setInlineUploading] = useState(false);
   const [inlineProgress, setInlineProgress] = useState(0);
+  const [quoteComposerOpen, setQuoteComposerOpen] = useState(false);
+  const [quoteDraftText, setQuoteDraftText] = useState('');
+  const [quoteDraftAuthor, setQuoteDraftAuthor] = useState('');
+  const [quoteHighlightStyle, setQuoteHighlightStyle] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const inlineInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const textareaTouchedRef = useRef(false);
+  const quoteTargetRangeRef = useRef<{ start: number | null; end: number | null }>({
+    start: null,
+    end: null,
+  });
   const pendingSelectionRef = useRef<{ start: number; end: number } | null>(null);
   const { items: navigationItems } = useNavigation();
 
@@ -193,6 +211,30 @@ export function PostEditor({
     textarea.setSelectionRange(pending.start, pending.end);
   }, [contentMarkdown]);
 
+  const getActiveTextareaRange = (): { start: number | null; end: number | null } => {
+    const textarea = textareaRef.current;
+    if (!textarea) return { start: null, end: null };
+    const { selectionStart, selectionEnd } = textarea;
+    const hasExplicitPosition =
+      textareaTouchedRef.current ||
+      selectionStart !== 0 ||
+      selectionEnd !== 0 ||
+      document.activeElement === textarea;
+    return hasExplicitPosition
+      ? { start: selectionStart, end: selectionEnd }
+      : { start: null, end: null };
+  };
+
+  const handleTextareaSelectionSync = () => {
+    textareaTouchedRef.current = true;
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    quoteTargetRangeRef.current = {
+      start: textarea.selectionStart,
+      end: textarea.selectionEnd,
+    };
+  };
+
   const handleInlineImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -204,9 +246,7 @@ export function PostEditor({
         setInlineProgress(pct)
       );
       const imageMarkdown = `![${file.name}](${url})`;
-      const textarea = textareaRef.current;
-      const start = textarea?.selectionStart ?? null;
-      const end = textarea?.selectionEnd ?? null;
+      const { start, end } = getActiveTextareaRange();
 
       setContentMarkdown((prev) => {
         const result = insertBlockAtSelection(prev, imageMarkdown, start, end);
@@ -222,21 +262,43 @@ export function PostEditor({
     }
   };
 
-  const handleInsertQuote = () => {
-    const textarea = textareaRef.current;
-    const start = textarea?.selectionStart ?? null;
-    const end = textarea?.selectionEnd ?? null;
+  const handleOpenQuoteComposer = () => {
+    if (quoteComposerOpen) {
+      setQuoteComposerOpen(false);
+      return;
+    }
+
+    const { start, end } = getActiveTextareaRange();
+    quoteTargetRangeRef.current = { start, end };
+
+    const selected =
+      start !== null && end !== null && start < end
+        ? contentMarkdown.slice(start, end).trim()
+        : '';
+
+    setQuoteDraftText(selected);
+    setQuoteDraftAuthor('');
+    setQuoteHighlightStyle(true);
+    setQuoteComposerOpen(true);
+  };
+
+  const handleConfirmInsertQuote = () => {
+    if (!quoteDraftText.trim()) return;
+    const { start, end } = quoteTargetRangeRef.current;
+    const quoteBlock = formatMarkdownQuoteBlock(
+      quoteDraftText,
+      quoteDraftAuthor,
+      quoteHighlightStyle
+    );
 
     setContentMarkdown((prev) => {
-      const selected =
-        start !== null && end !== null && start < end ? prev.slice(start, end) : '';
-      const { block, isPlaceholder } = formatMarkdownQuoteBlock(selected);
-      const result = insertBlockAtSelection(prev, block, start, end);
-      pendingSelectionRef.current = isPlaceholder
-        ? { start: result.blockStart + 2, end: result.blockEnd }
-        : { start: result.blockEnd, end: result.blockEnd };
+      const result = insertBlockAtSelection(prev, quoteBlock, start, end);
+      pendingSelectionRef.current = { start: result.blockEnd, end: result.blockEnd };
       return result.nextValue;
     });
+    setQuoteComposerOpen(false);
+    setQuoteDraftText('');
+    setQuoteDraftAuthor('');
   };
 
   return (
@@ -266,8 +328,13 @@ export function PostEditor({
         <div className="flex items-center gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={handleInsertQuote}
-            className="inline-flex items-center gap-1.5 text-xs sm:text-sm px-3 py-1.5 border border-gray-300 rounded hover:bg-gray-50 text-gray-700"
+            onClick={handleOpenQuoteComposer}
+            aria-expanded={quoteComposerOpen}
+            className={`inline-flex items-center gap-1.5 text-xs sm:text-sm px-3 py-1.5 border rounded ${
+              quoteComposerOpen
+                ? 'border-ink bg-ink text-white'
+                : 'border-gray-300 text-gray-700 hover:bg-gray-50'
+            }`}
           >
             <Quote className="w-4 h-4" />
             Inserir Citação
@@ -455,10 +522,71 @@ export function PostEditor({
             )}
           </div>
 
+          {quoteComposerOpen && (
+            <div className="mb-5 p-4 bg-paper/70 border border-gray-300 rounded space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-gray-700">
+                  Inserir citação destacada no texto
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setQuoteComposerOpen(false)}
+                  className="text-xs text-gray-500 hover:text-gray-900"
+                >
+                  Cancelar
+                </button>
+              </div>
+              <textarea
+                id="post-midquote-input"
+                rows={2}
+                aria-label="Frase ou citação no texto"
+                value={quoteDraftText}
+                onChange={(e) => setQuoteDraftText(e.target.value)}
+                placeholder="Digite a frase para destacar no meio do artigo..."
+                className="w-full px-3 py-2 font-serif italic text-sm text-gray-800 bg-white placeholder-gray-300 border border-gray-200 rounded focus:outline-none focus:border-gray-400 resize-y"
+              />
+              <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                <input
+                  id="post-midquote-author-input"
+                  type="text"
+                  aria-label="Autor da citação no texto (opcional)"
+                  value={quoteDraftAuthor}
+                  onChange={(e) => setQuoteDraftAuthor(e.target.value)}
+                  placeholder="Autor ou fonte (opcional)..."
+                  className="flex-1 px-3 py-1.5 text-xs text-gray-700 bg-white placeholder-gray-300 border border-gray-200 rounded focus:outline-none focus:border-gray-400"
+                />
+                <label className="inline-flex items-center gap-1.5 text-xs text-gray-600 select-none">
+                  <input
+                    type="checkbox"
+                    checked={quoteHighlightStyle}
+                    onChange={(e) => setQuoteHighlightStyle(e.target.checked)}
+                    className="rounded border-gray-300 text-ink focus:ring-ink"
+                  />
+                  Destaque editorial centralizado
+                </label>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={handleConfirmInsertQuote}
+                  disabled={!quoteDraftText.trim()}
+                  className="text-xs px-3 py-1.5 bg-ink text-white font-medium rounded hover:bg-black disabled:opacity-40"
+                >
+                  Inserir no texto
+                </button>
+              </div>
+            </div>
+          )}
+
           <textarea
             ref={textareaRef}
             value={contentMarkdown}
-            onChange={(e) => setContentMarkdown(e.target.value)}
+            onFocus={handleTextareaSelectionSync}
+            onSelect={handleTextareaSelectionSync}
+            onChange={(e) => {
+              setContentMarkdown(e.target.value);
+              handleTextareaSelectionSync();
+            }}
             placeholder="Comece a escrever sua história em Markdown..."
             className="w-full flex-1 min-h-[500px] font-mono text-sm text-gray-800 placeholder-gray-300 focus:outline-none resize-none leading-relaxed"
           />

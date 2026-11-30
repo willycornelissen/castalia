@@ -243,17 +243,45 @@ describe('PostEditor', () => {
     );
     expect(previewEpigraph).toHaveTextContent('— René Descartes');
 
-    // Insert Markdown blockquote via toolbar button
-    fireEvent.click(screen.getByRole('button', { name: /inserir citação/i }));
-    const textarea = screen.getByPlaceholderText(/comece a escrever/i) as HTMLTextAreaElement;
-    expect(textarea.value).toContain('> Frase em destaque');
+    // Open mid-text citation composer via toolbar button and insert a highlighted quote with author
+    const quoteToggleBtn = screen.getByRole('button', { name: /inserir citação/i });
+    fireEvent.click(quoteToggleBtn);
+    expect(screen.getByRole('button', { name: /inserir no texto/i })).toBeDisabled();
 
-    // Selecting existing lines after a single newline separates blockquote cleanly
+    const quoteTextInput = screen.getByLabelText(/frase ou citação no texto/i);
+    const quoteAuthorInput = screen.getByLabelText(/autor da citação no texto/i);
+    fireEvent.change(quoteTextInput, {
+      target: { value: 'A imaginação governa o mundo.' },
+    });
+    fireEvent.change(quoteAuthorInput, {
+      target: { value: '— Napoleão' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /inserir no texto/i }));
+
+    const textarea = screen.getByPlaceholderText(/comece a escrever/i) as HTMLTextAreaElement;
+    expect(textarea.value).toContain('> [!DESTAQUE]\n> A imaginação governa o mundo.\n>\n> — Napoleão');
+    expect(document.activeElement).toBe(textarea);
+    expect(textarea.selectionStart).toBe(textarea.selectionEnd);
+    expect(container.querySelector('.newspaper-pullquote')).toHaveTextContent(
+      'A imaginação governa o mundo.'
+    );
+    expect(container.querySelector('.newspaper-pullquote')).toHaveTextContent('— Napoleão');
+
+    // Clicking "Inserir Citação" twice toggles composer closed, and unchecking highlight inserts plain blockquote
+    fireEvent.click(quoteToggleBtn);
+    expect(screen.getByLabelText(/frase ou citação no texto/i)).toBeInTheDocument();
+    fireEvent.click(quoteToggleBtn);
+    expect(screen.queryByLabelText(/frase ou citação no texto/i)).not.toBeInTheDocument();
+
+    // Selecting existing lines and inserting plain quote (unchecked highlight)
     fireEvent.change(textarea, {
       target: { value: '> Citação anterior\nNovo parágrafo' },
     });
     textarea.setSelectionRange('> Citação anterior\n'.length, textarea.value.length);
-    fireEvent.click(screen.getByRole('button', { name: /inserir citação/i }));
+    fireEvent.click(quoteToggleBtn);
+    expect(screen.getByLabelText(/frase ou citação no texto/i)).toHaveValue('Novo parágrafo');
+    fireEvent.click(screen.getByLabelText(/destaque editorial centralizado/i));
+    fireEvent.click(screen.getByRole('button', { name: /inserir no texto/i }));
     expect(textarea.value).toBe('> Citação anterior\n\n> Novo parágrafo\n');
 
     fireEvent.click(screen.getByRole('button', { name: /salvar rascunho/i }));
